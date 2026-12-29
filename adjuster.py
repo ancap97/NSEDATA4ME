@@ -355,8 +355,10 @@ def api_rows_to_frame(rows: Iterable[dict]) -> pd.DataFrame:
 
 
 def load_manual_overrides() -> pd.DataFrame:
-    """CSV columns: symbol, ex_date, type, factor, action(add|ignore), note.
-    type is SPLIT, BONUS, CONSOLIDATION or DEMERGER (factor = price before / price after)."""
+    """CSV columns: symbol, ex_date, type, factor, action(add|ignore|reviewed), note.
+    type is SPLIT, BONUS, CONSOLIDATION or DEMERGER (factor = price before / price after).
+    `reviewed` changes no price: it records that a person checked that date, so integrity.py and
+    the adjustment warnings stop reporting it (type and factor stay empty)."""
     if not MANUAL_OVERRIDES_FILE.exists():
         return pd.DataFrame(columns=["symbol", "ex_date", "type", "factor", "action", "note"])
     df = pd.read_csv(MANUAL_OVERRIDES_FILE, dtype=str).fillna("")

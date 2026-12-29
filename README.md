@@ -241,6 +241,19 @@ On the ex-date, the unadjusted close falls by half. The adjusted close does not 
 each ex-date. If the ratio is less than 0.67 or more than 1.5, it writes a warning to
 `data/logs/adjustment_warnings.csv`.
 
+**Check of the full store (`integrity.py`).** The adjuster can only check the actions that it knows.
+Thus each sync also compares the full store with the table of actions:
+
+* If a stored `adj_factor` is not the same as the table gives, the sync calculates it again. This
+  occurs when a sync stops after it saves some days and before it adjusts them.
+* If the ISIN changes and no action is recorded, the sync reports it. The price must change by
+  more than the limits above, or the stock must have no trades for more than 30 days.
+* If NSE changes the previous close and the price follows it, and no action is recorded, the sync
+  reports it. An example is a consolidation: last close 13.83, previous close from NSE 138.30.
+
+The reports are in `data/logs/integrity_review.csv`. Each sync writes this file again. A report
+stays until `manual_overrides.csv` explains it (5.3).
+
 ### 2.8 Stage 6: Market breadth (`breadth.py`)
 
 The system calculates the market breadth again after each sync, from the adjusted closes of all
@@ -488,6 +501,7 @@ NOTE: To read the data, you need only `pandas`, `pyarrow` and `numpy`.
 * The store, the breadth and `meta.json` do not agree on the last date.
 * An index report could not be read.
 * There are adjustment warnings.
+* There are price breaks without a recorded corporate action (`data/logs/integrity_review.csv`).
 
 Other information (for example identity cases to check) shows as `note` lines. Notes do not change
 the exit code.
@@ -499,7 +513,13 @@ the exit code.
 3. Set `type` to `SPLIT`, `BONUS`, `CONSOLIDATION` or `DEMERGER`.
 4. Set `factor` to the price before the action divided by the price after the action.
 5. Set `action` to `add` (apply this action) or `ignore` (do not apply this action).
-6. Run `sync.py`.
+6. Run `sync.py`. It applies the change when it gets the next trading day.
+
+If you examined a warning or a report and no price must change, add a row with the `action`
+`reviewed`. Use the symbol and the date from the report. Keep `type` and `factor` empty, and write
+the reason in `note`. The system then does not show that warning or report again.
+
+Do not put a comma in `note`. A comma starts a new column.
 
 ### 5.4 Worker processes
 
@@ -521,6 +541,7 @@ $env:NSE_SYNC_WORKERS = 1
 | `N trading days behind` | No sync for some days | Run `sync.py` after 18:00 IST. |
 | `a sync was interrupted` | A run stopped during a day | Run `sync.py`. It removes the partial day first. |
 | `adjustment warning(s)` | An applied factor does not agree with the prices | Read `data/logs/adjustment_warnings.csv`. Add a row to `manual_overrides.csv` (5.3). |
+| `price break(s) without a recorded corporate action` | A split, a consolidation or a capital reduction is possibly missing | Read `data/logs/integrity_review.csv`. Find the ratio in the letter from the company. Add a row to `manual_overrides.csv` (5.3). |
 | `meta.json is not valid JSON` | The file is damaged | Copy `data/meta.json.bak` to `data/meta.json`. |
 | `index report could not be parsed` | NSE changed the report format | Correct `parse_indices` in `parsers.py`. Then run `sync.py --redo-date <date>`. |
 | `No data/ folder and no git remote` | The repository came from a zip file | Do the zip steps in 3.3. |
@@ -562,6 +583,7 @@ NSEDATA4ME/
 ├── symbol_master.py   stage 3: identify each security
 ├── storage.py         stage 4: Parquet files and meta.json
 ├── adjuster.py        stage 5: corporate actions and adj_factor
+├── integrity.py       finds missed corporate actions after each sync
 ├── breadth.py         stage 6: market breadth
 ├── pipeline.py        joins stages 2 to 4 for each day
 ├── tests/             offline tests

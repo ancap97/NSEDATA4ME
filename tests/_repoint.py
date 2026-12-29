@@ -21,7 +21,7 @@ if str(ROOT) not in sys.path:
 
 PROJECT_MODULES = (
     "config", "parsers", "storage", "symbol_master", "scraper", "adjuster", "breadth",
-    "pipeline", "loader", "bootstrap", "sync", "healthcheck",
+    "pipeline", "loader", "bootstrap", "integrity", "sync", "healthcheck",
 )
 
 
