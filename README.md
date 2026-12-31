@@ -670,3 +670,46 @@ project also has the **GNU General Public License v3.0**. See [LICENSE](LICENSE)
 
 NSE publishes the market data. The data stays subject to
 [NSE's terms of use](https://www.nseindia.com/static/nse-terms-of-use).
+
+## 10. Disclaimer
+
+In this section, "Project" means the code, the documentation and the data in this repository,
+including all prices, corporate actions and adjustment factors. "Contributors" means the authors,
+maintainers and contributors of the Project. If you access or use the Project, you acknowledge the
+following:
+
+1. **No warranty.** The Project is provided "as is" and "as available", without warranty of any kind,
+   whether express, implied or statutory, including without limitation any warranty of accuracy,
+   completeness, timeliness, merchantability, fitness for a particular purpose, title or
+   non-infringement.
+2. **No representation as to accuracy.** The Contributors do not represent or warrant that the Project,
+   its data or any result obtained from it is accurate, complete, reliable, current or free of errors.
+   The data originates from third-party sources, is processed automatically, and includes values that
+   are derived, inferred or entered by hand. It may be incorrect, incomplete or delayed, and it may be
+   changed or withdrawn at any time without notice.
+3. **No investment advice.** The Project is made available solely for information, research and
+   education. Nothing in it constitutes, or is to be construed as, investment, financial, legal or tax
+   advice, a research report, a recommendation, or an offer or solicitation to buy or sell any
+   security, whether under the regulations of the Securities and Exchange Board of India (SEBI) or
+   under any other applicable law. Past performance and backtested results do not indicate or
+   guarantee future results.
+4. **Responsibility of the user.** You are solely responsible for your use of the Project, for the
+   independent verification of its data against official sources, and for every decision made in
+   reliance on it. You should obtain advice from a qualified professional where appropriate.
+5. **Limitation of liability.** To the maximum extent permitted by applicable law, in no event shall
+   the Contributors be liable for any claim, loss or damage of any kind, whether direct, indirect,
+   incidental, special, consequential or exemplary, including without limitation trading losses, loss
+   of profits and loss of data, arising out of or in connection with the Project or the use of or
+   inability to use it, whether in contract, tort (including negligence) or otherwise, even if advised
+   of the possibility of such loss or damage.
+6. **Third-party data and trademarks.** The Project is independent. It is not affiliated with, endorsed
+   by or sponsored by the National Stock Exchange of India Limited or any of its affiliates. All rights
+   in the market data and in all trademarks remain with their respective owners, and the Project
+   grants no right in them. You are responsible for compliance with
+   [NSE's terms of use](https://www.nseindia.com/static/nse-terms-of-use) and with all applicable law.
+7. **Relationship to the license.** This section supplements sections 15 and 16 of the GNU General
+   Public License v3.0 and does not restrict any right granted by that license. If there is a conflict
+   in relation to the code, the license prevails.
+8. **Severability.** If any provision of this section is held to be invalid or unenforceable, the
+   remaining provisions continue in full force and effect. Nothing in this section excludes or limits
+   any liability that cannot be excluded or limited under applicable law.
