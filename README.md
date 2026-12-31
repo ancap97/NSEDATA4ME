@@ -88,7 +88,9 @@ flowchart LR
     L --> U["Your backtest"]
 ```
 
-`sync.py` runs stages 1 to 6. Your code uses stage 7 (`loader.py`) to read the data.
+`sync.py` runs stages 1 to 6. After stage 5, it also examines the full store for corporate actions
+that the sources did not report (`integrity.py`, see 2.7). Your code uses stage 7 (`loader.py`) to
+read the data.
 
 ### 2.2 Data sources
 
@@ -242,7 +244,7 @@ each ex-date. If the ratio is less than 0.67 or more than 1.5, it writes a warni
 `data/logs/adjustment_warnings.csv`.
 
 **Check of the full store (`integrity.py`).** The adjuster can only check the actions that it knows.
-Thus each sync also compares the full store with the table of actions:
+Thus each sync that adds a day also compares the full store with the table of actions:
 
 * If a stored `adj_factor` is not the same as the table gives, the sync calculates it again. This
   occurs when a sync stops after it saves some days and before it adjusts them.
@@ -251,7 +253,7 @@ Thus each sync also compares the full store with the table of actions:
 * If NSE changes the previous close and the price follows it, and no action is recorded, the sync
   reports it. An example is a consolidation: last close 13.83, previous close from NSE 138.30.
 
-The reports are in `data/logs/integrity_review.csv`. Each sync writes this file again. A report
+The reports are in `data/logs/integrity_review.csv`. Each check writes this file again. A report
 stays until `manual_overrides.csv` explains it (5.3).
 
 ### 2.8 Stage 6: Market breadth (`breadth.py`)
@@ -284,12 +286,14 @@ flowchart TD
     A["Start sync.py"] --> B["If a previous run stopped during a day,<br/>remove the rows of that day"]
     B --> C["Get the NSE holiday list and the special sessions"]
     C --> D["Try again the delivery reports that were not available"]
-    D --> E["Find the trading days after the last sync"]
-    E --> F["Download the reports for each day"]
+    D --> E{"Is there a new trading day<br/>after the last sync?"}
+    E -->|"Yes"| F["Download the reports for each day"]
+    E -->|"No"| N
     F --> G{"Is the bhavcopy available?"}
     G -->|"Yes"| H["Add the day to the store"]
     G -->|"No, and a later day is available"| J["Record the day as a holiday"]
     G -->|"No, and no later day is available"| K["Pending: try at the next sync"]
+    K --> N
     H --> L["Get new corporate actions"]
     L --> V["Compare the full store with the actions<br/>(integrity.py)"]
     V -->|"A price break has no recorded action"| W["Report it in<br/>integrity_review.csv"]
@@ -297,6 +301,10 @@ flowchart TD
     X --> M["Calculate the market breadth again"]
     M --> N["Write the status for healthcheck.py"]
 ```
+
+If a run adds no day, it stops before the corporate actions. It does not compare the store with the
+actions, and it does not use new rows in `manual_overrides.csv`. The next run that adds a day does
+these steps.
 
 `sync.py` uses these calendar rules:
 
@@ -309,11 +317,14 @@ flowchart TD
 
 ### 2.11 Crash safety
 
-* Each file write goes to a temporary file first. Then the system renames the temporary file.
-  Thus a crash cannot leave a damaged Parquet file.
+* The system writes each Parquet file, each download and `meta.json` to a temporary file first. Then
+  it renames the temporary file. Thus a crash cannot leave a damaged Parquet file.
 * On Windows, another program (for example OneDrive or a virus scanner) can hold a file for a moment.
   Windows then refuses to rename the temporary file. The system waits and tries again, for a maximum
   of 60 seconds for each file (`fileswap.py`). It records each wait in `data/logs/sync.log`.
+* The system writes the CSV reports in `data/logs/` and `data/actions/` directly. It does not wait for
+  these files. If a report is open in Excel, `sync.py` can stop with `Permission denied`. Thus close
+  these files before you run `sync.py`.
 * Before `sync.py` writes a day, it records the day in `data/meta.json` (`in_progress`). If the
   run stops, the next run removes the rows of that day. Then it adds the day again.
 * Before each save, `sync.py` copies `meta.json` to `meta.json.bak`.
@@ -528,7 +539,9 @@ the exit code.
 3. Set `type` to `SPLIT`, `BONUS`, `CONSOLIDATION` or `DEMERGER`.
 4. Set `factor` to the price before the action divided by the price after the action.
 5. Set `action` to `add` (apply this action) or `ignore` (do not apply this action).
-6. Run `sync.py`. It applies the change when it gets the next trading day.
+6. Save and close the file.
+7. Run `sync.py`. It applies the change when it gets the next trading day. To apply the change
+   immediately, run `sync.py --redo-date <date>` with the last synced date.
 
 If you examined a warning or a report and no price must change, add a row with the `action`
 `reviewed`. Use the symbol and the date from the report. Keep `type` and `factor` empty, and write
@@ -554,6 +567,8 @@ $env:NSE_SYNC_WORKERS = 1
 | `sync.py` stops with a network error | NSE did not answer | Run `sync.py` again later. It continues from the last good day. |
 | HTTP 403 from NSE | NSE blocks too many requests | Wait some hours. Then run `sync.py` again. |
 | `Access is denied` for a file in `data/` | Another program holds the file for more than 60 seconds | Close or pause the program (for example OneDrive). Then run `sync.py` again. |
+| `Permission denied` for a CSV file in `data/` | The file is open in another program (for example Excel) | Close the file. Then run `sync.py`. If there is no new day, run `sync.py --redo-date <date>` with the last synced date. This does the steps that the stopped run did not do. |
+| `breadth last date ... != last synced ...` | A run stopped after it added the days, but before it calculated the breadth. It possibly also did not calculate `adj_factor`. | Run `sync.py`. If there is no new day, run `sync.py --redo-date <date>` with the last synced date. |
 | `N trading days behind` | No sync for some days | Run `sync.py` after 18:00 IST. |
 | `a sync was interrupted` | A run stopped during a day | Run `sync.py`. It removes the partial day first. |
 | `adjustment warning(s)` | An applied factor does not agree with the prices | Read `data/logs/adjustment_warnings.csv`. Add a row to `manual_overrides.csv` (5.3). |
