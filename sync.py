@@ -47,6 +47,7 @@ from adjuster import (
 )
 from bootstrap import ensure_data
 from config import ADJ_WARNINGS_FILE, LOG_DIR, SYNC_LOG_FILE, TZ_IN, ensure_dirs
+from fileswap import replace_file
 from pipeline import (
     backfill_delivery,
     candidate_dates,
@@ -441,7 +442,6 @@ def run_sync(
 def write_status(ok: bool, summary: Optional[Dict] = None, error: Optional[str] = None) -> None:
     """Record the outcome of this run in logs/last_sync_status.json (atomic)."""
     import json
-    import os
 
     try:
         last_synced = load_meta().get("last_synced")
@@ -458,7 +458,7 @@ def write_status(ok: bool, summary: Optional[Dict] = None, error: Optional[str] 
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     tmp = SYNC_STATUS_FILE.with_suffix(".tmp")
     tmp.write_text(json.dumps(payload, indent=1, default=str), encoding="utf-8")
-    os.replace(tmp, SYNC_STATUS_FILE)
+    replace_file(tmp, SYNC_STATUS_FILE)
 
 
 def main(argv: Optional[List[str]] = None) -> None:

@@ -44,6 +44,7 @@ from config import (
     MANUAL_OVERRIDES_FILE,
     SME_SERIES,
 )
+from fileswap import replace_file
 from parsers import parse_pr_actions
 from storage import Store
 from symbol_master import EntityResolver
@@ -798,7 +799,7 @@ def save_actions(df: pd.DataFrame) -> None:
     ACTIONS_DIR.mkdir(parents=True, exist_ok=True)
     tmp = ACTIONS_FILE.with_suffix(".tmp")
     df.to_parquet(tmp, index=False)
-    tmp.replace(ACTIONS_FILE)
+    replace_file(tmp, ACTIONS_FILE)
     df.to_csv(ACTIONS_CSV, index=False)
 
 

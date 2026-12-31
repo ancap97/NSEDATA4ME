@@ -22,6 +22,7 @@ import numpy as np
 import pandas as pd
 
 from config import BREADTH_FILE
+from fileswap import replace_file
 from storage import Store
 from symbol_master import load_master
 
@@ -170,7 +171,7 @@ def save_breadth(df: pd.DataFrame) -> None:
     BREADTH_FILE.parent.mkdir(parents=True, exist_ok=True)
     tmp = BREADTH_FILE.with_suffix(".tmp")
     df.to_parquet(tmp, index=False)
-    tmp.replace(BREADTH_FILE)
+    replace_file(tmp, BREADTH_FILE)
 
 
 def load_breadth() -> pd.DataFrame:

@@ -31,6 +31,7 @@ from typing import Dict, List, Optional, Tuple
 import pandas as pd
 
 from config import DATA_DIR, SME_SERIES, SYMBOL_HISTORY_FILE, SYMBOL_MASTER_FILE
+from fileswap import replace_file
 
 logger = logging.getLogger("symbol_master")
 
@@ -82,7 +83,7 @@ def _write_atomic(path: Path, write) -> None:
     tmp = path.with_name(path.name + ".tmp")
     try:
         write(tmp)
-        tmp.replace(path)
+        replace_file(tmp, path)
     finally:
         tmp.unlink(missing_ok=True)
 
@@ -109,7 +110,7 @@ class EntityResolver:
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_suffix(".tmp")
         tmp.write_text(json.dumps(payload))
-        tmp.replace(path)
+        replace_file(tmp, path)
 
     @classmethod
     def load(cls, path: Path = STATE_FILE) -> "EntityResolver":

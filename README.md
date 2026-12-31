@@ -311,6 +311,9 @@ flowchart TD
 
 * Each file write goes to a temporary file first. Then the system renames the temporary file.
   Thus a crash cannot leave a damaged Parquet file.
+* On Windows, another program (for example OneDrive or a virus scanner) can hold a file for a moment.
+  Windows then refuses to rename the temporary file. The system waits and tries again, for a maximum
+  of 60 seconds for each file (`fileswap.py`). It records each wait in `data/logs/sync.log`.
 * Before `sync.py` writes a day, it records the day in `data/meta.json` (`in_progress`). If the
   run stops, the next run removes the rows of that day. Then it adds the day again.
 * Before each save, `sync.py` copies `meta.json` to `meta.json.bak`.
@@ -550,6 +553,7 @@ $env:NSE_SYNC_WORKERS = 1
 |---|---|---|
 | `sync.py` stops with a network error | NSE did not answer | Run `sync.py` again later. It continues from the last good day. |
 | HTTP 403 from NSE | NSE blocks too many requests | Wait some hours. Then run `sync.py` again. |
+| `Access is denied` for a file in `data/` | Another program holds the file for more than 60 seconds | Close or pause the program (for example OneDrive). Then run `sync.py` again. |
 | `N trading days behind` | No sync for some days | Run `sync.py` after 18:00 IST. |
 | `a sync was interrupted` | A run stopped during a day | Run `sync.py`. It removes the partial day first. |
 | `adjustment warning(s)` | An applied factor does not agree with the prices | Read `data/logs/adjustment_warnings.csv`. Add a row to `manual_overrides.csv` (5.3). |
@@ -595,6 +599,7 @@ NSEDATA4ME/
 ├── parsers.py         stage 2: read the reports
 ├── symbol_master.py   stage 3: identify each security
 ├── storage.py         stage 4: Parquet files and meta.json
+├── fileswap.py        replaces a file safely, also if another program holds it
 ├── adjuster.py        stage 5: corporate actions and adj_factor
 ├── integrity.py       finds missed corporate actions after each sync
 ├── breadth.py         stage 6: market breadth

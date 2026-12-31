@@ -7,7 +7,7 @@ Storing raw + factor means new corporate actions only rewrite one column and
 the raw record is never mutated - the history is fully auditable and
 reproducible.
 
-All writes are atomic (temp file + os.replace) so a crash mid-sync cannot
+All writes are atomic (temp file + fileswap.replace_file) so a crash mid-sync cannot
 leave a truncated Parquet file behind.
 """
 
@@ -30,6 +30,7 @@ import pyarrow as pa
 import pyarrow.dataset as pads
 
 from config import INDEX_DIR, META_FILE, STORE_COLUMNS, STORE_DIR, ensure_dirs
+from fileswap import replace_file
 
 _INDEX_NAME_RE = re.compile(r"[^a-z0-9]+")
 
@@ -69,7 +70,7 @@ def _atomic_parquet(df: pd.DataFrame, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
     df.to_parquet(tmp, index=False, engine="pyarrow", compression="zstd")
-    os.replace(tmp, path)
+    replace_file(tmp, path)
 
 
 def normalise_store_frame(df: pd.DataFrame) -> pd.DataFrame:
@@ -241,7 +242,7 @@ class Store:
             self.write(new, merged)
             src.unlink()
         else:
-            os.replace(src, dst)
+            replace_file(src, dst)
 
     def remove_dates(self, keys: Iterable[str], dates: Iterable[date]) -> int:
         stamps = {pd.Timestamp(d) for d in dates}
@@ -455,4 +456,4 @@ def save_meta(meta: dict, path: Path = META_FILE) -> None:
             shutil.copy2(path, bak)
         except OSError:
             pass
-    os.replace(tmp, path)
+    replace_file(tmp, path)

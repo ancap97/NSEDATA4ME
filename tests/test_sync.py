@@ -122,6 +122,35 @@ def test_sync_ingests_new_days_infers_holiday_and_leaves_today_pending(nse):
     assert not any("30012024" in u or "30JAN2024" in u for u in FakeNSE.requested)
 
 
+def test_sync_survives_every_file_being_held_once(nse, monkeypatch):
+    """OneDrive or a virus scanner can hold any file the sync replaces: store, indices, meta.json, state,
+    actions, breadth, downloads. A rename outside fileswap.replace_file would end this run."""
+    import os
+
+    import fileswap
+
+    real, refused = os.replace, set()
+
+    def replace(src, dst):
+        if str(dst) not in refused:
+            refused.add(str(dst))
+            e = PermissionError(13, "Access is denied")
+            e.winerror = 5
+            raise e
+        real(src, dst)
+
+    monkeypatch.setattr(os, "replace", replace)
+    monkeypatch.setattr(fileswap, "FIRST_WAIT_SECONDS", 0)
+    publish(date(2024, 1, 29))
+    s = nse(ist(2024, 1, 29, 19, 0))
+    sync.write_status(True, summary=s)
+    assert s["ingested"] == ["2024-01-29"] and store_dates("AAA")[-1] == date(2024, 1, 29)
+    assert meta()["last_synced"] == "2024-01-29" and meta()["in_progress"] is None
+    names = {n.replace("\\", "/").rsplit("/", 1)[-1] for n in refused}
+    assert {"aaa.parquet", "meta.json", "symbol_state.json", "symbol_master.parquet", "actions.parquet",
+            "breadth.parquet", "last_sync_status.json"} <= names
+
+
 def test_before_cutoff_today_is_not_attempted_unless_forced(nse):
     publish(date(2024, 1, 29))
     s = nse(ist(2024, 1, 29, 17, 30))
