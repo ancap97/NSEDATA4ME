@@ -43,6 +43,7 @@ from config import (
     UDIFF_START_DATE,
     ensure_dirs,
 )
+from fileswap import replace_file
 from parsers import (
     bhav_filename,
     delivery_filename,
@@ -135,7 +136,7 @@ class MissingDates:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_name(self.path.name + ".tmp")
         tmp.write_text(json.dumps({k: sorted(v) for k, v in self._sets.items()}, indent=1))
-        tmp.replace(self.path)
+        replace_file(tmp, self.path)
 
 
 def log_failed_date(kind: str, d: date, reason: str) -> None:
@@ -278,7 +279,7 @@ class NSEClient:
                 self._unzip_single(tmp, dest)
                 tmp.unlink(missing_ok=True)
             else:
-                tmp.replace(dest)
+                replace_file(tmp, dest)
         except ReportUnavailable:
             tmp.unlink(missing_ok=True)
             self.stats["unavailable"] += 1
@@ -305,7 +306,7 @@ class NSEClient:
     @staticmethod
     def _unzip_single(zip_tmp: Path, dest: Path) -> None:
         if dest.suffix == ".zip":
-            zip_tmp.replace(dest)
+            replace_file(zip_tmp, dest)
             return
         with zipfile.ZipFile(zip_tmp) as zf:
             names = [n for n in zf.namelist() if not n.endswith("/")]
@@ -318,7 +319,7 @@ class NSEClient:
             try:
                 with zf.open(member) as src, part.open("wb") as out:
                     out.write(src.read())
-                part.replace(dest)
+                replace_file(part, dest)
             finally:
                 part.unlink(missing_ok=True)
 

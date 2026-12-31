@@ -5,7 +5,7 @@
 
 It answers: is the data current, did the last sync succeed, is anything waiting
 for a human (adjustment warnings, unconfirmed actions, identity reviews,
-unexplained price gaps), and do meta.json, the store and breadth agree.
+missed corporate actions, unexplained price gaps), and do meta.json, the store and breadth agree.
 Exit code 1 when something needs attention (details in the output).
 """
 
@@ -25,6 +25,7 @@ from config import (
     BREADTH_FILE,
     DATA_DIR,
     FAILED_DATES_FILE,
+    INTEGRITY_FILE,
     LOG_DIR,
     STORE_DIR,
     TZ_IN,
@@ -128,6 +129,7 @@ def collect() -> dict:
         "adjustment_warnings": _csv_rows(ADJ_WARNINGS_FILE),
         "unconfirmed_actions": _csv_rows(UNCONFIRMED_FILE),
         "identity_review": _csv_rows(IDENTITY_REVIEW_FILE),
+        "integrity_review": _csv_rows(INTEGRITY_FILE),
     }
     if IMPLIED_FILE.exists() and IMPLIED_FILE.stat().st_size > 0:
         try:
@@ -138,6 +140,8 @@ def collect() -> dict:
     out["review_queue"] = review
     if review["adjustment_warnings"]:
         out["problems"].append(f"{review['adjustment_warnings']} adjustment warning(s) in data/logs/adjustment_warnings.csv - an applied split/bonus does not match the price move")
+    if review["integrity_review"]:
+        out["problems"].append(f"{review['integrity_review']} price break(s) without a recorded corporate action in data/logs/integrity_review.csv - a split, consolidation or capital reduction may be missing")
     if review["identity_review"]:
         out["notes"].append(f"{review['identity_review']} identity decision(s) to confirm in data/logs/identity_review.csv")
     if review["unconfirmed_actions"]:

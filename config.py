@@ -35,6 +35,7 @@ BREADTH_FILE = BREADTH_DIR / "breadth.parquet"
 FAILED_DATES_FILE = LOG_DIR / "failed_dates.csv"
 MISSING_DATES_FILE = LOG_DIR / "missing_dates.json"
 ADJ_WARNINGS_FILE = LOG_DIR / "adjustment_warnings.csv"
+INTEGRITY_FILE = LOG_DIR / "integrity_review.csv"
 PE_ALERTS_FILE = LOG_DIR / "pe_alerts.csv"
 SYNC_LOG_FILE = LOG_DIR / "sync.log"
 

@@ -11,13 +11,13 @@ The database has three important properties:
 * **It adjusts prices for corporate actions.** A split or a bonus does not show as a false crash.
 * **It follows symbol changes.** An old symbol gives the full history of the company.
 
-| Item | Value (snapshot of 2026-10-26) |
+| Item | Value (snapshot of 2026-12-30) |
 |---|---|
 | Price history | 2005-01-03 to the last sync |
-| Securities | 4,583 (3,975 main board, 608 SME), of which 1,037 are delisted or inactive |
-| Index history | 232 NSE indices, from 2012-02-21 |
-| Market breadth | 5,407 trading days |
-| Storage | One Parquet file for each security, approximately 440 MB in total |
+| Securities | 4,665 (4,048 main board, 617 SME), of which 1,042 are delisted or inactive |
+| Index history | 234 NSE indices, from 2012-02-21 |
+| Market breadth | 5,452 trading days |
+| Storage | One Parquet file for each security, approximately 450 MB in total |
 
 ## Contents
 
@@ -88,7 +88,9 @@ flowchart LR
     L --> U["Your backtest"]
 ```
 
-`sync.py` runs stages 1 to 6. Your code uses stage 7 (`loader.py`) to read the data.
+`sync.py` runs stages 1 to 6. After stage 5, it also examines the full store for corporate actions
+that the sources did not report (`integrity.py`, see 2.7). Your code uses stage 7 (`loader.py`) to
+read the data.
 
 ### 2.2 Data sources
 
@@ -241,6 +243,19 @@ On the ex-date, the unadjusted close falls by half. The adjusted close does not 
 each ex-date. If the ratio is less than 0.67 or more than 1.5, it writes a warning to
 `data/logs/adjustment_warnings.csv`.
 
+**Check of the full store (`integrity.py`).** The adjuster can only check the actions that it knows.
+Thus each sync that adds a day also compares the full store with the table of actions:
+
+* If a stored `adj_factor` is not the same as the table gives, the sync calculates it again. This
+  occurs when a sync stops after it saves some days and before it adjusts them.
+* If the ISIN changes and no action is recorded, the sync reports it. The price must change by
+  more than the limits above, or the stock must have no trades for more than 30 days.
+* If NSE changes the previous close and the price follows it, and no action is recorded, the sync
+  reports it. An example is a consolidation: last close 13.83, previous close from NSE 138.30.
+
+The reports are in `data/logs/integrity_review.csv`. Each check writes this file again. A report
+stays until `manual_overrides.csv` explains it (5.3).
+
 ### 2.8 Stage 6: Market breadth (`breadth.py`)
 
 The system calculates the market breadth again after each sync, from the adjusted closes of all
@@ -271,16 +286,25 @@ flowchart TD
     A["Start sync.py"] --> B["If a previous run stopped during a day,<br/>remove the rows of that day"]
     B --> C["Get the NSE holiday list and the special sessions"]
     C --> D["Try again the delivery reports that were not available"]
-    D --> E["Find the trading days after the last sync"]
-    E --> F["Download the reports for each day"]
+    D --> E{"Is there a new trading day<br/>after the last sync?"}
+    E -->|"Yes"| F["Download the reports for each day"]
+    E -->|"No"| N
     F --> G{"Is the bhavcopy available?"}
     G -->|"Yes"| H["Add the day to the store"]
     G -->|"No, and a later day is available"| J["Record the day as a holiday"]
     G -->|"No, and no later day is available"| K["Pending: try at the next sync"]
-    H --> L["Get new corporate actions,<br/>calculate adj_factor again"]
-    L --> M["Calculate the market breadth again"]
+    K --> N
+    H --> L["Get new corporate actions"]
+    L --> V["Compare the full store with the actions<br/>(integrity.py)"]
+    V -->|"A price break has no recorded action"| W["Report it in<br/>integrity_review.csv"]
+    V --> X["Calculate adj_factor again"]
+    X --> M["Calculate the market breadth again"]
     M --> N["Write the status for healthcheck.py"]
 ```
+
+If a run adds no day, it stops before the corporate actions. It does not compare the store with the
+actions, and it does not use new rows in `manual_overrides.csv`. The next run that adds a day does
+these steps.
 
 `sync.py` uses these calendar rules:
 
@@ -293,8 +317,14 @@ flowchart TD
 
 ### 2.11 Crash safety
 
-* Each file write goes to a temporary file first. Then the system renames the temporary file.
-  Thus a crash cannot leave a damaged Parquet file.
+* The system writes each Parquet file, each download and `meta.json` to a temporary file first. Then
+  it renames the temporary file. Thus a crash cannot leave a damaged Parquet file.
+* On Windows, another program (for example OneDrive or a virus scanner) can hold a file for a moment.
+  Windows then refuses to rename the temporary file. The system waits and tries again, for a maximum
+  of 60 seconds for each file (`fileswap.py`). It records each wait in `data/logs/sync.log`.
+* The system writes the CSV reports in `data/logs/` and `data/actions/` directly. It does not wait for
+  these files. If a report is open in Excel, `sync.py` can stop with `Permission denied`. Thus close
+  these files before you run `sync.py`.
 * Before `sync.py` writes a day, it records the day in `data/meta.json` (`in_progress`). If the
   run stops, the next run removes the rows of that day. Then it adds the day again.
 * Before each save, `sync.py` copies `meta.json` to `meta.json.bak`.
@@ -327,6 +357,9 @@ The `main` branch holds only the code. The `data` branch holds one snapshot of t
 The maintainer replaces that snapshot every one or two weeks. `sync.py` starts from the snapshot
 and adds all trading days after it. Thus your copy is current, also when the snapshot is old.
 
+The two branches also contain `data/actions/manual_overrides.csv`. The file on `main` can be newer
+than the snapshot. Thus the first `sync.py` run keeps the file from `main`.
+
 ### 3.3 Make a copy
 
 1. Do the steps in [Quick start](#1-quick-start).
@@ -334,9 +367,12 @@ and adds all trading days after it. Thus your copy is current, also when the sna
 3. If you downloaded the repository as a zip file (not with `git clone`), do these steps:
    1. Download <https://github.com/ancap97/NSEDATA4ME/archive/refs/heads/data.zip>.
    2. Extract the zip file.
-   3. Move the `data` folder from `NSEDATA4ME-data\` into the repository folder.
-   4. Make sure that the folder `NSEDATA4ME\data\store\` exists.
-   5. Run `sync.py`.
+   3. In the extracted folder, delete `data\actions\manual_overrides.csv`. The repository folder
+      already has a newer file.
+   4. Move the extracted `data` folder into the repository folder. Merge it with the `data` folder
+      that is there. Do not replace that folder.
+   5. Make sure that the folder `NSEDATA4ME\data\store\` exists.
+   6. Run `sync.py`.
 
 ### 3.4 Make sure that the copy is correct
 
@@ -459,6 +495,9 @@ NOTE: To read the data, you need only `pandas`, `pyarrow` and `numpy`.
 * To include delisted stocks, keep `include_delisted=True` (the default).
 * Dividends and rights issues are not in the adjustment. Total-return backtests need your own
   dividend data.
+* Do not calculate a return for `EASTSILK` across 2025-08-18, or for `DSKULKARNI` across 2026-08-03.
+  On these dates, new shares started to trade. All the old shares were cancelled without payment.
+  Thus no factor can connect the old prices to the new prices.
 * An old symbol gives the full history (`load_symbol("INFOSYSTCH")`). If one call has an old
   symbol and the current symbol of one company, the loader gives the company one time.
 * If you load all symbols, the loader reads approximately 4,500 files. To make this faster, set
@@ -488,6 +527,7 @@ NOTE: To read the data, you need only `pandas`, `pyarrow` and `numpy`.
 * The store, the breadth and `meta.json` do not agree on the last date.
 * An index report could not be read.
 * There are adjustment warnings.
+* There are price breaks without a recorded corporate action (`data/logs/integrity_review.csv`).
 
 Other information (for example identity cases to check) shows as `note` lines. Notes do not change
 the exit code.
@@ -499,7 +539,15 @@ the exit code.
 3. Set `type` to `SPLIT`, `BONUS`, `CONSOLIDATION` or `DEMERGER`.
 4. Set `factor` to the price before the action divided by the price after the action.
 5. Set `action` to `add` (apply this action) or `ignore` (do not apply this action).
-6. Run `sync.py`.
+6. Save and close the file.
+7. Run `sync.py`. It applies the change when it gets the next trading day. To apply the change
+   immediately, run `sync.py --redo-date <date>` with the last synced date.
+
+If you examined a warning or a report and no price must change, add a row with the `action`
+`reviewed`. Use the symbol and the date from the report. Keep `type` and `factor` empty, and write
+the reason in `note`. The system then does not show that warning or report again.
+
+Do not put a comma in `note`. A comma starts a new column.
 
 ### 5.4 Worker processes
 
@@ -518,9 +566,14 @@ $env:NSE_SYNC_WORKERS = 1
 |---|---|---|
 | `sync.py` stops with a network error | NSE did not answer | Run `sync.py` again later. It continues from the last good day. |
 | HTTP 403 from NSE | NSE blocks too many requests | Wait some hours. Then run `sync.py` again. |
+| `Access is denied` for a file in `data/` | Another program holds the file for more than 60 seconds | Close or pause the program (for example OneDrive). Then run `sync.py` again. |
+| `Permission denied` for a CSV file in `data/` | The file is open in another program (for example Excel) | Close the file. Then run `sync.py`. If there is no new day, run `sync.py --redo-date <date>` with the last synced date. This does the steps that the stopped run did not do. |
+| `breadth last date ... != last synced ...` | A run stopped after it added the days, but before it calculated the breadth. It possibly also did not calculate `adj_factor`. | Run `sync.py`. If there is no new day, run `sync.py --redo-date <date>` with the last synced date. |
 | `N trading days behind` | No sync for some days | Run `sync.py` after 18:00 IST. |
 | `a sync was interrupted` | A run stopped during a day | Run `sync.py`. It removes the partial day first. |
 | `adjustment warning(s)` | An applied factor does not agree with the prices | Read `data/logs/adjustment_warnings.csv`. Add a row to `manual_overrides.csv` (5.3). |
+| `price break(s) without a recorded corporate action` | A split, a consolidation or a capital reduction is possibly missing | Read `data/logs/integrity_review.csv`. Find the ratio in the letter from the company. Add a row to `manual_overrides.csv` (5.3). |
+| The same message, and `check` is `FAILED` in the file | The check stopped with an error, or more than 200 securities do not agree with the table of actions | Read the `issue` column. For an error, read `data/logs/sync.log`. For more than 200 securities, examine `data/actions/actions.parquet`. The sync did not repair these factors. |
 | `meta.json is not valid JSON` | The file is damaged | Copy `data/meta.json.bak` to `data/meta.json`. |
 | `index report could not be parsed` | NSE changed the report format | Correct `parse_indices` in `parsers.py`. Then run `sync.py --redo-date <date>`. |
 | `No data/ folder and no git remote` | The repository came from a zip file | Do the zip steps in 3.3. |
@@ -561,7 +614,9 @@ NSEDATA4ME/
 ├── parsers.py         stage 2: read the reports
 ├── symbol_master.py   stage 3: identify each security
 ├── storage.py         stage 4: Parquet files and meta.json
+├── fileswap.py        replaces a file safely, also if another program holds it
 ├── adjuster.py        stage 5: corporate actions and adj_factor
+├── integrity.py       finds missed corporate actions after each sync
 ├── breadth.py         stage 6: market breadth
 ├── pipeline.py        joins stages 2 to 4 for each day
 ├── tests/             offline tests
@@ -586,6 +641,11 @@ the `data` branch. The folders `data/raw/` and `data/logs/` stay on your compute
 
 * Dividends and rights issues are not in the adjustment.
 * A demerger with a price gap of less than 2 % is not applied. Add it in `manual_overrides.csv`.
+* The check of the full store (2.7) finds a missed action only if the ISIN changes or if NSE changes
+  the previous close. A bonus does not change the ISIN. Thus, if no source reports a bonus, the
+  system does not find it.
+* Before 2011-06-22 there is no ISIN. Thus the ISIN check does not work before that date.
+* `EASTSILK` and `DSKULKARNI` have no correct factor (4.4).
 * Index history starts on 2012-02-21. Trade counts start on 2011-06-22.
 * No tool can build the database again from the first day. The `data` snapshot is the starting
   point.

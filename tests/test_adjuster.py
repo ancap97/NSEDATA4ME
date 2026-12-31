@@ -211,7 +211,11 @@ def test_repo_manual_overrides_file_parses():
 
     df = pd.read_csv(config.MANUAL_OVERRIDES_FILE, dtype=str)
     assert list(df.columns) == ["symbol", "ex_date", "type", "factor", "action", "note"]
-    assert set(df["action"]) <= {"add", "ignore"}
+    assert set(df["action"]) <= {"add", "ignore", "reviewed"}
+    # `reviewed` changes no price, so a type or factor there means a mistyped `add`
+    has_values = df[["type", "factor"]].notna()
+    is_reviewed = df["action"] == "reviewed"
+    assert has_values[~is_reviewed].all(axis=None) and not has_values[is_reviewed].any(axis=None)
     assert pd.to_datetime(df["ex_date"], errors="coerce").notna().all()
 
 
