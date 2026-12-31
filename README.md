@@ -11,13 +11,13 @@ The database has three important properties:
 * **It adjusts prices for corporate actions.** A split or a bonus does not show as a false crash.
 * **It follows symbol changes.** An old symbol gives the full history of the company.
 
-| Item | Value (snapshot of 2026-10-26) |
+| Item | Value (snapshot of 2026-12-30) |
 |---|---|
 | Price history | 2005-01-03 to the last sync |
-| Securities | 4,583 (3,975 main board, 608 SME), of which 1,037 are delisted or inactive |
-| Index history | 232 NSE indices, from 2012-02-21 |
-| Market breadth | 5,407 trading days |
-| Storage | One Parquet file for each security, approximately 440 MB in total |
+| Securities | 4,665 (4,048 main board, 617 SME), of which 1,042 are delisted or inactive |
+| Index history | 234 NSE indices, from 2012-02-21 |
+| Market breadth | 5,452 trading days |
+| Storage | One Parquet file for each security, approximately 450 MB in total |
 
 ## Contents
 
