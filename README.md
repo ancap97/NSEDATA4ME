@@ -290,8 +290,11 @@ flowchart TD
     G -->|"Yes"| H["Add the day to the store"]
     G -->|"No, and a later day is available"| J["Record the day as a holiday"]
     G -->|"No, and no later day is available"| K["Pending: try at the next sync"]
-    H --> L["Get new corporate actions,<br/>calculate adj_factor again"]
-    L --> M["Calculate the market breadth again"]
+    H --> L["Get new corporate actions"]
+    L --> V["Compare the full store with the actions<br/>(integrity.py)"]
+    V -->|"A price break has no recorded action"| W["Report it in<br/>integrity_review.csv"]
+    V --> X["Calculate adj_factor again"]
+    X --> M["Calculate the market breadth again"]
     M --> N["Write the status for healthcheck.py"]
 ```
 
@@ -340,6 +343,9 @@ The `main` branch holds only the code. The `data` branch holds one snapshot of t
 The maintainer replaces that snapshot every one or two weeks. `sync.py` starts from the snapshot
 and adds all trading days after it. Thus your copy is current, also when the snapshot is old.
 
+The two branches also contain `data/actions/manual_overrides.csv`. The file on `main` can be newer
+than the snapshot. Thus the first `sync.py` run keeps the file from `main`.
+
 ### 3.3 Make a copy
 
 1. Do the steps in [Quick start](#1-quick-start).
@@ -347,9 +353,12 @@ and adds all trading days after it. Thus your copy is current, also when the sna
 3. If you downloaded the repository as a zip file (not with `git clone`), do these steps:
    1. Download <https://github.com/ancap97/NSEDATA4ME/archive/refs/heads/data.zip>.
    2. Extract the zip file.
-   3. Move the `data` folder from `NSEDATA4ME-data\` into the repository folder.
-   4. Make sure that the folder `NSEDATA4ME\data\store\` exists.
-   5. Run `sync.py`.
+   3. In the extracted folder, delete `data\actions\manual_overrides.csv`. The repository folder
+      already has a newer file.
+   4. Move the extracted `data` folder into the repository folder. Merge it with the `data` folder
+      that is there. Do not replace that folder.
+   5. Make sure that the folder `NSEDATA4ME\data\store\` exists.
+   6. Run `sync.py`.
 
 ### 3.4 Make sure that the copy is correct
 
@@ -472,6 +481,9 @@ NOTE: To read the data, you need only `pandas`, `pyarrow` and `numpy`.
 * To include delisted stocks, keep `include_delisted=True` (the default).
 * Dividends and rights issues are not in the adjustment. Total-return backtests need your own
   dividend data.
+* Do not calculate a return for `EASTSILK` across 2025-08-18, or for `DSKULKARNI` across 2026-08-03.
+  On these dates, new shares started to trade. All the old shares were cancelled without payment.
+  Thus no factor can connect the old prices to the new prices.
 * An old symbol gives the full history (`load_symbol("INFOSYSTCH")`). If one call has an old
   symbol and the current symbol of one company, the loader gives the company one time.
 * If you load all symbols, the loader reads approximately 4,500 files. To make this faster, set
@@ -542,6 +554,7 @@ $env:NSE_SYNC_WORKERS = 1
 | `a sync was interrupted` | A run stopped during a day | Run `sync.py`. It removes the partial day first. |
 | `adjustment warning(s)` | An applied factor does not agree with the prices | Read `data/logs/adjustment_warnings.csv`. Add a row to `manual_overrides.csv` (5.3). |
 | `price break(s) without a recorded corporate action` | A split, a consolidation or a capital reduction is possibly missing | Read `data/logs/integrity_review.csv`. Find the ratio in the letter from the company. Add a row to `manual_overrides.csv` (5.3). |
+| The same message, and `check` is `FAILED` in the file | The check stopped with an error, or more than 200 securities do not agree with the table of actions | Read the `issue` column. For an error, read `data/logs/sync.log`. For more than 200 securities, examine `data/actions/actions.parquet`. The sync did not repair these factors. |
 | `meta.json is not valid JSON` | The file is damaged | Copy `data/meta.json.bak` to `data/meta.json`. |
 | `index report could not be parsed` | NSE changed the report format | Correct `parse_indices` in `parsers.py`. Then run `sync.py --redo-date <date>`. |
 | `No data/ folder and no git remote` | The repository came from a zip file | Do the zip steps in 3.3. |
@@ -608,6 +621,11 @@ the `data` branch. The folders `data/raw/` and `data/logs/` stay on your compute
 
 * Dividends and rights issues are not in the adjustment.
 * A demerger with a price gap of less than 2 % is not applied. Add it in `manual_overrides.csv`.
+* The check of the full store (2.7) finds a missed action only if the ISIN changes or if NSE changes
+  the previous close. A bonus does not change the ISIN. Thus, if no source reports a bonus, the
+  system does not find it.
+* Before 2011-06-22 there is no ISIN. Thus the ISIN check does not work before that date.
+* `EASTSILK` and `DSKULKARNI` have no correct factor (4.4).
 * Index history starts on 2012-02-21. Trade counts start on 2011-06-22.
 * No tool can build the database again from the first day. The `data` snapshot is the starting
   point.
